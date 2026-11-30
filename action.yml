@@ -1,0 +1,47 @@
+name: es-engine
+description: Test, plan (dry run) or deploy es-engine definition files, like a database migration.
+inputs:
+  command:
+    description: "test, plan or deploy"
+    required: true
+  files:
+    description: "definition files or directories, space separated"
+    required: true
+  tests:
+    description: "a test file or a directory of test files (command: test)"
+    required: false
+    default: ""
+  api-key:
+    description: "an API key from the dashboard with the Deploy permission (plan, deploy) or Test (test); a repository secret"
+    required: true
+  engine-url:
+    description: "base URL of the engine"
+    required: false
+    default: https://api-es-engine.gerberservices.com
+  label:
+    description: "stored with the version (deploy); default: the commit sha"
+    required: false
+    default: ${{ github.sha }}
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        ENGINE_URL: ${{ inputs.engine-url }}
+        ENGINE_API_KEY: ${{ inputs.api-key }}
+        COMMAND: ${{ inputs.command }}
+        FILES: ${{ inputs.files }}
+        TESTS: ${{ inputs.tests }}
+        LABEL: ${{ inputs.label }}
+      run: |
+        set -euo pipefail
+        # the command-line tool is one file, served by the engine's site
+        cli="$RUNNER_TEMP/es-engine"
+        curl -fsS --retry 3 -o "$cli" https://es-engine.gerberservices.com/cli/es-engine
+        case "$COMMAND" in
+          test) [ -n "$TESTS" ] || { echo "command test needs the input tests" >&2; exit 2; }
+                python3 "$cli" test $FILES "$TESTS" ;;
+          plan) python3 "$cli" plan $FILES ;;
+          deploy) python3 "$cli" deploy --label "$LABEL" $FILES ;;
+          *) echo "command must be test, plan or deploy" >&2; exit 2 ;;
+        esac
