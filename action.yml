@@ -12,8 +12,9 @@ inputs:
     required: false
     default: ""
   api-key:
-    description: "an API key from the dashboard with the Deploy permission (plan, deploy) or Test (test); a repository secret"
-    required: true
+    description: "an API key from the dashboard with the Deploy permission (plan, deploy) or Test (test); a repository secret. Empty (a pull request from a fork gets no secrets): test and plan are skipped, deploy fails"
+    required: false
+    default: ""
   engine-url:
     description: "base URL of the engine"
     required: false
@@ -35,6 +36,10 @@ runs:
         LABEL: ${{ inputs.label }}
       run: |
         set -euo pipefail
+        if [ -z "$ENGINE_API_KEY" ]; then
+          [ "$COMMAND" != deploy ] || { echo "deploy needs the input api-key" >&2; exit 2; }
+          echo "::warning::no API key (a pull request from a fork gets no secrets): $COMMAND skipped"; exit 0
+        fi
         # the command-line tool is one file, served by the engine's site
         cli="$RUNNER_TEMP/es-engine"
         curl -fsS --retry 3 -o "$cli" https://es-engine.gerberservices.com/cli/es-engine
